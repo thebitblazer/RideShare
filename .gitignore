@@ -1,0 +1,45 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.test
+*.pem
+*.key
+*.p12
+*.pfx
+*.env
+*service-account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+credentials*.json
+secrets/
+.aws/
+.npmrc
+
+# Dependencies and generated files
+node_modules/
+build/
+dist/
+coverage/
+.cache/
+.checks/
+*.log
+*.zip
+*.bundle
+
+# Firebase emulator state and local exports
+.firebase/
+firebase-export*/
+firestore_export/
+auth_export/
+*-export/
+exports/
+backups/
+*.sqlite*
+*.csv
+
+# Local editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

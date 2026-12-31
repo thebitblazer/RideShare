@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function uid() { return request.auth.uid; }
+    match /scheduledRides/{id} {
+      function validStop(s) { return s is string && s.size() <= 70 && s.matches('.*[^ ].*'); }
+      function validNew(d) {
+        return d.keys().hasOnly(['from','to','departure','capacity','price','driver','name','joined','left','cancelled'])
+          && validStop(d.from) && validStop(d.to) && d.from.lower() != d.to.lower()
+          && d.departure is timestamp && d.departure > request.time
+          && d.capacity is int && d.capacity >= 1 && d.capacity <= 7
+          && d.price is int && d.price >= 0 && d.price <= 5000
+          && d.driver == uid() && d.name == request.auth.token.name && validStop(d.name)
+          && d.joined == [] && d.left == [] && d.cancelled == false;
+      }
+      function validChange(old, next) {
+        let change = next.diff(old).affectedKeys();
+        return !old.cancelled && old.departure > request.time && (
+          (old.driver == uid() && change.hasOnly(['cancelled']) && next.cancelled == true)
+          || (old.driver == uid() && change.hasOnly(['capacity']) && next.capacity is int
+              && next.capacity >= old.joined.size() && next.capacity > 0 && next.capacity <= 7)
+          || (old.driver != uid() && change.hasOnly(['joined','left']) && (
+            (!(uid() in old.joined) && old.joined.size() < old.capacity
+              && next.joined == old.joined.concat([uid()]) && next.left == old.left.removeAll([uid()]))
+            || (uid() in old.joined && next.joined == old.joined.removeAll([uid()])
+              && next.left == old.left.concat([uid()]))
+          ))
+        );
+      }
+      allow read: if signedIn();
+      allow create: if signedIn() && validNew(request.resource.data)
+        && existsAfter(/databases/$(database)/documents/contacts/$(id));
+      allow update: if signedIn() && validChange(resource.data, request.resource.data);
+      allow delete: if signedIn() && resource.data.driver == uid() && resource.data.joined.size() == 0
+        && !existsAfter(/databases/$(database)/documents/contacts/$(id));
+    }
+    match /contacts/{id} {
+      function ride() { return get(/databases/$(database)/documents/scheduledRides/$(id)).data; }
+      allow get: if signedIn() && (ride().driver == uid() ||
+        (!ride().cancelled && ride().departure > request.time && uid() in ride().joined));
+      allow create: if signedIn()
+        && getAfter(/databases/$(database)/documents/scheduledRides/$(id)).data.driver == uid()
+        && request.resource.data.keys().hasOnly(['phone'])
+        && request.resource.data.phone.matches('[6-9][0-9]{9}');
+      allow delete: if signedIn() && ride().driver == uid()
+        && !existsAfter(/databases/$(database)/documents/scheduledRides/$(id));
+    }
+  }
+}
